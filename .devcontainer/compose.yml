@@ -12,7 +12,7 @@
 x-dev-image: &dev-image
   build:
     context: .devcontainer
-  image: harness-template-dev:local
+  image: template-test-dev:local
 
 services:
   firewall:
@@ -48,8 +48,8 @@ services:
     environment:
       # Postgres is the `db` service here, not localhost.
       # These win over values in a host .env file.
-      DATABASE_URL: postgres://app:app@db:5432/harness_template_dev
-      TEST_DATABASE_URL: postgres://app:app@db:5432/harness_template_test
+      DATABASE_URL: postgres://app:app@db:5432/template_test_dev
+      TEST_DATABASE_URL: postgres://app:app@db:5432/template_test_test
     # Only the project folder comes from the host (AC-4.10). The rest are
     # container-only volumes: Linux node_modules and .next that don't clash
     # with the Mac's, and Claude Code sign-in kept across rebuilds.

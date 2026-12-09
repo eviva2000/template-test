@@ -55,7 +55,7 @@ describe("checkHealth", () => {
   });
 
   it("returns 503 when the database is unreachable", async () => {
-    const down = createDb("postgres://app:app@127.0.0.1:1/harness_template_test");
+    const down = createDb("postgres://app:app@127.0.0.1:1/template_test_test");
     try {
       const res = await checkHealth(() => down.db);
       expect(res.status).toBe(503);

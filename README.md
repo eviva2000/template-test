@@ -1,4 +1,4 @@
-# harness-template
+# template-test
 
 A starting template for a Next.js (App Router, TypeScript strict) + Postgres 17 +
 Drizzle product, set up so an AI coding agent can work unattended inside the dev
@@ -7,41 +7,6 @@ container. A network allowlist, a Claude Code `Stop` hook that runs
 [Gates](#gates)). Copy it once to start a new project and then own the copy;
 nothing syncs back to the template.
 
-<!-- template-only:start -->
-## Starting a new project from this template
-
-1. On GitHub, **Use this template** → **Create a new repository**. The new
-   repo starts with one commit and none of this repo's history.
-2. Clone it and run init **once**, from the repo root, on a clean working tree:
-
-   ```sh
-   pnpm init:project my-shop       # or: node scripts/init-project.mjs my-shop
-   ```
-
-   Init needs no `pnpm install` and no network. It:
-   - replaces the placeholder name everywhere: package name, README title,
-     compose project, dev container name, and the database names
-     (`my_shop_dev`, `my_shop_test`)
-   - removes the template-only files: this section, `docs/acceptance-criteria.md`,
-     the template self-test workflow and `.github/template.json`
-   - prints the `gh` command that protects `main` (pull request required, all
-     CI jobs required). If `gh` is signed in, it offers to apply it and asks
-     first. If the repo is private and your plan doesn't allow branch
-     protection there, it says so and reports it as **not** applied.
-3. Review `git diff` and commit.
-
-Running init again does nothing and says it has already run.
-
-**Template self-test.** `.github/workflows/template-self-test.yml` runs only in
-this template repo; init removes it. On every PR and push to `main` it makes
-a fresh copy, initialises it, and checks that the copy passes every CI job,
-that gitleaks catches a commit with a fake secret, and that inside the dev
-container (built on the runner) the firewall and host isolation checks in
-`.devcontainer/check.sh` pass. GitHub's Linux runners have no IPv6 route, so
-the IPv6 check there shows that IPv6 traffic fails, not that the ip6tables
-rules work against a live IPv6 network. Use a Colima host for that.
-
-<!-- template-only:end -->
 ## Requirements
 
 - Node: the version in `.nvmrc` (also enforced by `engines.node`).
@@ -64,7 +29,7 @@ Then, from the repo root:
 
 ```sh
 cp .env.example .env
-docker compose up -d db        # Postgres 17 with harness_template_dev and harness_template_test databases
+docker compose up -d db        # Postgres 17 with template_test_dev and template_test_test databases
 pnpm install
 pnpm db:migrate                # apply all migrations to DATABASE_URL
 pnpm dev
@@ -163,7 +128,7 @@ runs, prefer `docker compose exec`, which forwards nothing.
 
 ## Databases
 
-The dev database (`harness_template_dev`) and the test database (`harness_template_test`) are separate.
+The dev database (`template_test_dev`) and the test database (`template_test_test`) are separate.
 Integration tests use only `TEST_DATABASE_URL`, and refuse to run if its database
 name doesn't end in `_test` or if it matches `DATABASE_URL`.
 

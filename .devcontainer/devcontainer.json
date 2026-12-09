@@ -1,7 +1,7 @@
 // Dev container for VS Code Dev Containers (AC section 4).
 // Works with any Docker engine; tested on Colima (vz + virtiofs) on an Intel Mac.
 {
-  "name": "harness-template",
+  "name": "template-test",
   "dockerComposeFile": ["../docker-compose.yml", "compose.yml"],
   "service": "app",
   "runServices": ["firewall", "app", "db"],
