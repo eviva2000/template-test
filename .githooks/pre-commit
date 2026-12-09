@@ -1,0 +1,19 @@
+#!/bin/sh
+# Pre-commit gate (AC-6.8): ESLint on staged files, then a project-wide typecheck.
+# Installed by `pnpm install` (the `prepare` script sets core.hooksPath to .githooks).
+# Note: ESLint reads the working-tree copy of each staged file.
+set -eu
+
+files_list=$(mktemp)
+trap 'rm -f "$files_list"' EXIT
+
+git diff --cached --name-only --diff-filter=ACMR -z -- \
+  '*.js' '*.jsx' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.mts' '*.cts' >"$files_list"
+
+if [ -s "$files_list" ]; then
+  echo "pre-commit: eslint (staged files)"
+  xargs -0 pnpm exec eslint --no-warn-ignored --max-warnings=0 -- <"$files_list"
+fi
+
+echo "pre-commit: typecheck"
+pnpm -s typecheck

@@ -1,0 +1,33 @@
+# Outbound network allowlist for the dev container (AC-4.3).
+# This is the ONLY place to change what the container can reach.
+# After editing, rebuild the container; nothing else is needed (AC-4.8).
+#
+# Format: one entry per line. "#" starts a comment.
+#   example.org        a domain; its IPv4 and IPv6 addresses are allowed
+#   203.0.113.0/24     a CIDR range (IPv4 or IPv6)
+#   @github-meta       GitHub's published web/api/git ranges (api.github.com/meta)
+#
+# Domains are resolved once, when the container starts. Hosts behind shared
+# CDNs can change address; restart the container if one stops resolving to an
+# allowed IP.
+
+# npm registry
+registry.npmjs.org
+
+# GitHub: git, API and release downloads
+@github-meta
+github.com
+api.github.com
+codeload.github.com
+objects.githubusercontent.com
+release-assets.githubusercontent.com
+raw.githubusercontent.com
+
+# Anthropic API
+api.anthropic.com
+
+# Claude Code sign-in
+claude.ai
+platform.claude.com
+console.anthropic.com
+example.org

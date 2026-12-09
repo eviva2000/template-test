@@ -1,0 +1,46 @@
+// Dev container for VS Code Dev Containers (AC section 4).
+// Works with any Docker engine; tested on Colima (vz + virtiofs) on an Intel Mac.
+{
+  "name": "harness-template",
+  "dockerComposeFile": ["../docker-compose.yml", "compose.yml"],
+  "service": "app",
+  "runServices": ["firewall", "app", "db"],
+  "shutdownAction": "stopCompose",
+  "workspaceFolder": "/workspace",
+
+  // Keep the image's `sleep infinity`; the firewall lives in its own sidecar.
+  "overrideCommand": false,
+  "remoteUser": "node",
+  "updateRemoteUserUID": false,
+
+  // Runs as `node`, after compose has waited for the firewall to be healthy.
+  "postCreateCommand": "pnpm install --frozen-lockfile",
+
+  // VS Code forwards the host SSH agent and git credentials by default, and
+  // has no documented setting to turn that off. Undo it inside the container
+  // on every attach (AC-4.11).
+  "postAttachCommand": "sh .devcontainer/scrub-forwarded-credentials.sh",
+  "remoteEnv": {
+    "SSH_AUTH_SOCK": "",
+    "GIT_ASKPASS": "",
+    "VSCODE_GIT_ASKPASS_MAIN": "",
+    "VSCODE_GIT_IPC_HANDLE": ""
+  },
+
+  // Port 3000 is published by compose.yml on 127.0.0.1:3000 (AC-4.6).
+  "portsAttributes": {
+    "3000": { "label": "Next.js", "onAutoForward": "ignore" }
+  },
+
+  "customizations": {
+    "vscode": {
+      // No extensions: installing them would need marketplace hosts on the allowlist.
+      "extensions": [],
+      "settings": {
+        // Stop VS Code's git extension from serving host credentials to terminals.
+        "git.terminalAuthentication": false,
+        "github.gitAuthentication": false
+      }
+    }
+  }
+}

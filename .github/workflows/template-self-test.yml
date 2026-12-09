@@ -1,0 +1,226 @@
+# Template self-test (AC-9.2 to AC-9.5, plus AC-1.2 to AC-1.4).
+# Template repo only: `pnpm init:project` deletes this file and
+# .github/actions/template-fresh-copy, so derived projects never run it.
+#
+# Every job starts from a fresh copy: the template's tracked files with no
+# history, initialised as `selftest-app` (see the composite action).
+# No repository secrets are used. Third-party actions are the same pinned SHAs
+# as ci.yml.
+name: Template self-test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  PROJECT: selftest-app
+  # PROJECT with `_` for `-`. Also hardcoded in the services block below,
+  # where the env context isn't available.
+  PROJECT_DB: selftest_app
+
+jobs:
+  init:
+    name: "self-test: init command"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Note what init must remove
+        run: |
+          set -euo pipefail
+          { jq -r '.templateOnlyPaths[]' .github/template.json; echo .github/template.json; } > "${RUNNER_TEMP}/template-only.txt"
+          cat "${RUNNER_TEMP}/template-only.txt"
+      - uses: ./.github/actions/template-fresh-copy
+        with:
+          name: ${{ env.PROJECT }}
+      - name: "AC-1.3: no placeholder left"
+        run: |
+          if git grep -n -i -I -E 'harness[-_]template'; then
+            echo "::error::placeholder still present after init"; exit 1
+          fi
+          echo "no matches"
+      - name: "AC-1.2: names replaced, template-only files removed"
+        run: |
+          set -euo pipefail
+          fails=0
+          expect() { if grep -qF -- "$2" "$1"; then echo "ok    $1: $2"; else echo "::error::$1 lacks: $2"; fails=1; fi; }
+          expect package.json "\"name\": \"${PROJECT}\""
+          expect README.md "# ${PROJECT}"
+          expect docker-compose.yml "name: ${PROJECT}"
+          expect docker-compose.yml "POSTGRES_DB: ${PROJECT_DB}_dev"
+          expect docker/postgres/init/01-create-test-db.sql "CREATE DATABASE ${PROJECT_DB}_test"
+          expect .env.example "/${PROJECT_DB}_dev"
+          expect .env.example "/${PROJECT_DB}_test"
+          expect .github/workflows/ci.yml "POSTGRES_DB: ${PROJECT_DB}_test"
+          expect .devcontainer/compose.yml "image: ${PROJECT}-dev:local"
+          if grep -q 'template-only:' README.md; then echo "::error::README still has the template-only section"; fails=1; fi
+          while read -r p; do
+            if [ -e "$p" ]; then echo "::error::template-only path still exists: $p"; fails=1; else echo "ok    removed $p"; fi
+          done < "${RUNNER_TEMP}/template-only.txt"
+          exit "$fails"
+      - name: "AC-1.4: second run does nothing"
+        run: |
+          set -euo pipefail
+          out=$(node scripts/init-project.mjs another-name --yes)
+          echo "$out"
+          grep -qi 'already run' <<<"$out"
+          test -z "$(git status --porcelain)"
+      - name: The self-test covers every CI job
+        # If ci.yml gains, loses or renames a job, update the fresh-ci matrix below.
+        run: |
+          set -euo pipefail
+          expected=$(printf '%s\n' "pnpm verify" "Integration tests (Postgres 17)" "next build" "pnpm test:hooks" "gitleaks" | LC_ALL=C sort)
+          actual=$(sed -n 's/^    name: *//p' .github/workflows/ci.yml | LC_ALL=C sort)
+          diff <(echo "$expected") <(echo "$actual")
+
+  # AC-9.2: the fresh copy passes every CI job. Same commands as ci.yml;
+  # gitleaks is in its own job below.
+  fresh-ci:
+    name: "self-test: fresh copy, ${{ matrix.job }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: "pnpm verify", run: "pnpm verify" }
+          - { job: "Integration tests (Postgres 17)", run: "pnpm test:integration" }
+          - { job: "next build", run: "pnpm build" }
+          - { job: "pnpm test:hooks", run: "pnpm test:hooks" }
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: selftest_app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d selftest_app_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://app:app@localhost:5432/selftest_app_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: ./.github/actions/template-fresh-copy
+        with:
+          name: ${{ env.PROJECT }}
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: ${{ matrix.job }}
+        run: ${{ matrix.run }}
+
+  # AC-9.2 (gitleaks job on the fresh copy) and AC-9.3 (a fake secret fails it).
+  gitleaks:
+    name: "self-test: gitleaks"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/template-fresh-copy
+        with:
+          name: ${{ env.PROJECT }}
+      - name: Install gitleaks (version from ci.yml, checksum verified)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          # The version lives only in ci.yml (AC-8.5).
+          ver=$(sed -n 's/^  GITLEAKS_VERSION: *"\(.*\)"$/\1/p' "${GITHUB_WORKSPACE}/.github/workflows/ci.yml")
+          test -n "$ver"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${ver}"
+          tarball="gitleaks_${ver}_linux_x64.tar.gz"
+          sums="gitleaks_${ver}_checksums.txt"
+          curl -fsSLO "${base}/${tarball}"
+          curl -fsSLO "${base}/${sums}"
+          grep " ${tarball}\$" "${sums}" | sha256sum --check --strict -
+          mkdir -p gitleaks-bin
+          tar -xzf "${tarball}" -C gitleaks-bin gitleaks
+          echo "${RUNNER_TEMP}/gitleaks-bin" >> "${GITHUB_PATH}"
+      - name: "AC-9.2: the fresh copy's history is clean"
+        # Same command as ci.yml, on the first-push range (all history).
+        run: gitleaks git . --log-opts="HEAD" --redact --no-banner --verbose --exit-code 1
+      - name: "AC-9.3: a commit with a fake secret fails the scan"
+        run: |
+          set -euo pipefail
+          # Generated at run time, so no secret-shaped string is ever committed here.
+          mkdir -p src/config
+          {
+            echo "export const githubToken = \"ghp_$(openssl rand -hex 18)\";"
+            echo "export const awsAccessKeyId = \"AKIA$(head -c 10 /dev/urandom | base32)\";"
+          } > src/config/leaked.ts
+          git add src/config/leaked.ts
+          git commit -qm "Add config"
+          # Same command as ci.yml on a PR range (base..head), plus a report to inspect.
+          set +e
+          gitleaks git . --log-opts="HEAD~1..HEAD" --redact --no-banner --verbose --exit-code 1 \
+            --report-format json --report-path "${RUNNER_TEMP}/leaks.json"
+          rc=$?
+          set -e
+          found=$(jq '[.[] | select(.File == "src/config/leaked.ts")] | length' "${RUNNER_TEMP}/leaks.json")
+          echo "gitleaks exit code ${rc}, findings in leaked.ts: ${found}"
+          if [ "$rc" -ne 1 ] || [ "$found" -lt 1 ]; then
+            echo "::error::gitleaks did not fail on the fake secret"; exit 1
+          fi
+
+  # AC-9.4 and AC-9.5: build and start the dev container on the runner, then
+  # run the section 4 self-check inside it as the agent user.
+  devcontainer:
+    name: "self-test: dev container"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILE: docker-compose.yml:.devcontainer/compose.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/template-fresh-copy
+        with:
+          name: ${{ env.PROJECT }}
+      - name: Build and start (firewall first, then app and db)
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: "check.sh: allowlist over IPv4/IPv6 (AC-4.4, 4.5), mounts (AC-4.10), credentials (AC-4.11)"
+        # check.sh exits non-zero if any check fails. GitHub's runners have no
+        # IPv6 route, so the IPv6 check shows IPv6 egress fails, not the ip6tables rules.
+        run: docker compose exec -T app bash .devcontainer/check.sh
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color
+      - name: Stop
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,69 @@
+# Dev container services. Layered on top of ../docker-compose.yml.
+# Relative paths resolve from the repo root (the first compose file's folder).
+#
+# Two containers share one network namespace:
+#   firewall  root + NET_ADMIN; applies the allowlist, then idles. Owns the netns.
+#   app       where you and the agent work: user `node`, no NET_ADMIN, no sudo.
+#             Even `docker exec -u root` here can't change the firewall.
+#
+# Memory caps keep the 2 GiB Colima VM healthy:
+# app 1536 MiB + db 256 MiB + firewall 64 MiB.
+
+x-dev-image: &dev-image
+  build:
+    context: .devcontainer
+  image: harness-template-dev:local
+
+services:
+  firewall:
+    <<: *dev-image
+    user: root
+    entrypoint: ["/usr/local/sbin/firewall-entrypoint.sh"]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/firewall-ready"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 1s
+    # Published ports belong to the netns owner. Bound to localhost only.
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  app:
+    <<: *dev-image
+    network_mode: "service:firewall"
+    depends_on:
+      firewall:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    environment:
+      # Postgres is the `db` service here, not localhost.
+      # These win over values in a host .env file.
+      DATABASE_URL: postgres://app:app@db:5432/harness_template_dev
+      TEST_DATABASE_URL: postgres://app:app@db:5432/harness_template_test
+    # Only the project folder comes from the host (AC-4.10). The rest are
+    # container-only volumes: Linux node_modules and .next that don't clash
+    # with the Mac's, and Claude Code sign-in kept across rebuilds.
+    volumes:
+      - .:/workspace
+      - node-modules:/workspace/node_modules
+      - next-cache:/workspace/.next
+      - claude-config:/home/node/.claude
+
+  db:
+    mem_limit: 256m
+    memswap_limit: 256m
+
+volumes:
+  node-modules:
+  next-cache:
+  claude-config:

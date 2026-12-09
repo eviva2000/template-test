@@ -1,0 +1,31 @@
+{
+  "$comment": [
+    "Paths the PreToolUse secrets hook (protect-secrets.mjs) keeps the agent away from (AC-7.2).",
+    "Add your own entries to `protected`; pnpm test:hooks checks every entry automatically.",
+    "Syntax, gitignore-style, matched case-insensitively, last match wins:",
+    "  no slash      -> matches the file name anywhere, e.g. `*.pem`",
+    "  with a slash  -> relative to the project root, e.g. `.claude/settings.json`",
+    "  `/...`, `~/...` -> absolute, or in the home directory of the user running the hook",
+    "  `*` and `?` stay within one path segment, `**` crosses segments, `dir/**` also covers `dir` itself",
+    "  `!pattern`    -> re-allow something an earlier entry protects"
+  ],
+  "protected": [
+    ".env",
+    ".env.*",
+    "!.env.example",
+    "*.pem",
+    "*.key",
+    "id_rsa*",
+    "id_ed25519*",
+    "~/.claude/.credentials.json",
+    "/proc/*/environ",
+
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".claude/hooks/**",
+    ".githooks/**",
+    ".devcontainer/init-firewall.sh",
+    ".devcontainer/firewall-entrypoint.sh",
+    ".devcontainer/allowlist.txt"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "$comment": "Template-only (AC-1.2). Read by scripts/init-project.mjs and deleted by it. While this file exists, init has not run (AC-1.4).",
+  "placeholder": "harness-template",
+  "templateOnlyPaths": [
+    "docs/acceptance-criteria.md",
+    ".github/workflows/template-self-test.yml",
+    ".github/actions/template-fresh-copy"
+  ]
+}

@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+# Secrets (AC-7.7): every .env* file except the committed example.
+.env*
+!.env.example
+.DS_Store

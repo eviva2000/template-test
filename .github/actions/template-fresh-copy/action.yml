@@ -1,0 +1,32 @@
+# Template-only (init removes it). Turns the checked-out template into what a
+# derived project looks like right after "Use this template" and init: the
+# tracked files with no template history (AC-1.1), one "Initial commit", then
+# init's changes committed on top.
+#
+# Needs: actions/checkout with persist-credentials: false (this deletes .git),
+# and a Node on PATH.
+name: Template fresh copy
+description: Replace the checkout with a freshly initialised copy of the template.
+inputs:
+  name:
+    description: Project name passed to init.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Fresh copy, then init
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.name }}
+      run: |
+        set -euo pipefail
+        rm -rf .git
+        git init -q -b main
+        git config user.name "template self-test"
+        git config user.email "self-test@example.invalid"
+        git add -A
+        git commit -qm "Initial commit"
+        node scripts/init-project.mjs "${PROJECT}" --yes
+        git add -A
+        git commit -qm "Initialise project as ${PROJECT}"
+        git log --oneline
